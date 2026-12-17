@@ -64,6 +64,10 @@ PAL_MagicSelectionMenuUpdate(
    //
    // Check for inputs
    //
+#if PAL_MODERN_TOUCH
+   g_iCurrentItem = PAL_TouchGrid(g_iCurrentItem, g_iNumMagic,
+      iItemsPerLine, iLinesPerPage, iPageLineOffset, 31, 53 + iBoxYOffset, iItemTextWidth);
+#endif
    if (g_InputState.dwKeyPress & kKeyUp)
    {
       item_delta = -iItemsPerLine;

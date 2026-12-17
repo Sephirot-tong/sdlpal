@@ -56,3 +56,10 @@
 
 "Logging Level" = "日志记录级别";
 "Log File" = "日志文件";
+
+"Import files" = "导入文件";
+"Imported %lu files. Existing files kept." = "已导入 %lu 个文件，已保留现有文件。";
+"Failed" = "失败";
+"Missing" = "缺少";
+"Select MKF files, M.MSG and WORD.DAT" = "请选择所有 MKF 文件、M.MSG 和 WORD.DAT";
+"Modern touch" = "现代触屏";

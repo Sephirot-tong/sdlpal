@@ -60,6 +60,10 @@ PAL_ItemSelectMenuUpdate(
    //
    // Process input
    //
+#if PAL_MODERN_TOUCH
+   gpGlobals->iCurInvMenuItem = PAL_TouchGrid(gpGlobals->iCurInvMenuItem, g_iNumInventory,
+      iItemsPerLine, iLinesPerPage, iPageLineOffset, 10, 11, iItemTextWidth);
+#endif
    if (g_InputState.dwKeyPress & kKeyUp)
    {
       item_delta = -iItemsPerLine;

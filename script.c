@@ -3170,6 +3170,9 @@ PAL_RunTriggerScript(
 
    extern BOOL       g_fUpdatedInBattle; // HACKHACK
 
+#if PAL_MODERN_TOUCH
+   if (gModernTouch && wScriptEntry) PAL_TouchReset();
+#endif
    wNextScriptEntry = wScriptEntry;
    fEnded = FALSE;
    g_fUpdatedInBattle = FALSE;

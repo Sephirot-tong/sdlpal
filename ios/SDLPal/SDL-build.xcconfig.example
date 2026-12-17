@@ -1,0 +1,2 @@
+IPHONEOS_DEPLOYMENT_TARGET = 15.0
+EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*] = $(inherited) *.metal

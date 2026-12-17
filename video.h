@@ -44,6 +44,13 @@ enum
 
 PAL_C_LINKAGE_BEGIN
 
+#if defined(SDL_PLATFORM_IOS) && SDL_VERSION_ATLEAST(3,0,0)
+SDL_Window *PAL_CreateIOSWindow(const char *title, int w, int h, SDL_WindowFlags flags);
+#define PAL_CreateGameWindow PAL_CreateIOSWindow
+#else
+#define PAL_CreateGameWindow SDL_CreateWindow
+#endif
+
 extern SDL_Surface *gpScreen;
 extern SDL_Surface *gpScreenBak;
 extern volatile BOOL g_bRenderPaused;

@@ -384,6 +384,44 @@ PAL_KeyboardEventFilter(
    Fake_Event event = { lpEvent3->type, {lpEvent3->key.key, lpEvent3->key.mod} };
    Fake_Event *lpEvent = &event;
 #endif
+#if SDL_VERSION_ATLEAST(3,0,0)
+   if (gpGlobals->fInMainGame && !gpGlobals->fInBattle)
+   {
+      if (lpEvent3->type == SDL_EVENT_MOUSE_WHEEL && gMapAssist.visible &&
+          lpEvent3->wheel.which != SDL_TOUCH_MOUSEID && lpEvent3->wheel.y != 0)
+      {
+         float amount = lpEvent3->wheel.y;
+         if (lpEvent3->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) amount = -amount;
+         gMapAssist.zoom = SDL_clamp(gMapAssist.zoom + (amount > 0 ? 1 : -1), 0, 5);
+      }
+      if (lpEvent3->type == SDL_EVENT_KEY_DOWN &&
+          !(lpEvent3->key.mod & (SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI)))
+      {
+         if (!lpEvent3->key.repeat)
+         {
+            switch (lpEvent3->key.key)
+            {
+            case SDLK_F1: gMapAssist.visible = !gMapAssist.visible; return;
+            case SDLK_F2: gMapAssist.noclip = !gMapAssist.noclip; return;
+            case SDLK_F3: gMapAssist.loot = !gMapAssist.loot; return;
+            case SDLK_F4: gMapAssist.player = !gMapAssist.player; return;
+            }
+         }
+         if (gMapAssist.visible)
+         {
+            switch (lpEvent3->key.scancode)
+            {
+            case SDL_SCANCODE_LEFTBRACKET: gMapAssist.opacity = SDL_max(0, gMapAssist.opacity - 1); return;
+            case SDL_SCANCODE_RIGHTBRACKET: gMapAssist.opacity = SDL_min(5, gMapAssist.opacity + 1); return;
+            case SDL_SCANCODE_MINUS: case SDL_SCANCODE_KP_MINUS:
+               gMapAssist.zoom = SDL_max(0, gMapAssist.zoom - 1); return;
+            case SDL_SCANCODE_EQUALS: case SDL_SCANCODE_KP_PLUS:
+               gMapAssist.zoom = SDL_min(5, gMapAssist.zoom + 1); return;
+            }
+         }
+      }
+   }
+#endif
    if (lpEvent->type == SDL_KEYDOWN)
    {
       //
@@ -835,6 +873,10 @@ static DWORD g_dwFinger1Time = 0, g_dwFinger2Time = 0;
 static int g_iPrevTouch1 = TOUCH_NONE;
 static int g_iPrevTouch2 = TOUCH_NONE;
 
+#if PAL_MODERN_TOUCH
+#include "extensions/touch.inc"
+#endif
+
 VOID
 PAL_SetTouchBounds(
    DWORD dwScreenWidth,
@@ -1036,6 +1078,13 @@ PAL_TouchEventFilter(
 {
 #if PAL_HAS_TOUCH
 #if SDL_VERSION_ATLEAST(3,0,0)
+#if PAL_MODERN_TOUCH
+   if (gModernTouch)
+   {
+      PAL_ModernTouch(lpEvent3);
+      return;
+   }
+#endif
    typedef struct {
        float x,y;
        Uint64 fingerId;
@@ -1258,6 +1307,9 @@ PAL_ClearKeyState(
 --*/
 {
    g_InputState.dwKeyPress = 0;
+#if PAL_MODERN_TOUCH
+   gesture.tap = FALSE;
+#endif
 }
 
 VOID
@@ -1279,6 +1331,9 @@ PAL_InitInput(
 
 --*/
 {
+#if PAL_MODERN_TOUCH
+   PAL_TouchReset();
+#endif
    memset((void *)&g_InputState, 0, sizeof(g_InputState));
    g_InputState.dir = kDirUnknown;
    g_InputState.prevdir = kDirUnknown;

@@ -21,6 +21,23 @@
 
 #include "main.h"
 
+#if PAL_MODERN_TOUCH
+static int PAL_TouchRole(int current, int x, int y, int width, int height, BOOL horizontal)
+{
+   if (PAL_TouchHit(0, 0, 320, 200))
+   {
+      for (int i = 0; i <= gpGlobals->wMaxPartyMemberIndex; i++)
+      {
+         if (PAL_TouchHit(x, y, width, height)) return i;
+         if (horizontal) x += width;
+         else y += height;
+      }
+      g_InputState.dwKeyPress &= ~kKeySearch;
+   }
+   return current;
+}
+#endif
+
 static BOOL __buymenu_firsttime_render;
 
 static WORD GetSavedTimes(int iSaveSlot)
@@ -800,6 +817,9 @@ start_magicmenu:
                PAL_ClearKeyState();
                PAL_ProcessEvent();
 
+#if PAL_MODERN_TOUCH
+               wPlayer = PAL_TouchRole(wPlayer, 45, 158, 78, 42, TRUE);
+#endif
                if (g_InputState.dwKeyPress & kKeyMenu)
                {
                   wPlayer = MENUITEM_VALUE_CANCELLED;
@@ -1470,6 +1490,9 @@ PAL_ItemUseMenu(
          return MENUITEM_VALUE_CANCELLED;
       }
 
+#if PAL_MODERN_TOUCH
+      sSelectedPlayer = PAL_TouchRole(sSelectedPlayer, 119, 14, 80, 20, FALSE);
+#endif
       if (g_InputState.dwKeyPress & (kKeyUp | kKeyLeft))
       {
          sSelectedPlayer--;
@@ -2018,6 +2041,9 @@ PAL_EquipItemMenu(
          return;
       }
 
+#if PAL_MODERN_TOUCH
+      iCurrentPlayer = PAL_TouchRole(iCurrentPlayer, PAL_X(gConfig.ScreenLayout.EquipRoleListBox)+8, PAL_Y(gConfig.ScreenLayout.EquipRoleListBox)+12, 80, 18, FALSE);
+#endif
       if (g_InputState.dwKeyPress & (kKeyUp | kKeyLeft))
       {
          iCurrentPlayer--;

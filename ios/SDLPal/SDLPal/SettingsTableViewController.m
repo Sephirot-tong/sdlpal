@@ -11,8 +11,10 @@
 #import "SettingsTableViewController.h"
 #import "SDLPal_AppDelegate.h"
 #import <ActionSheetPicker.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "palcfg.h"
+#include "input.h"
 
 #if defined(PAL_HAS_GIT_REVISION)
 # undef PAL_GIT_REVISION
@@ -30,7 +32,11 @@ static const CGFloat kSettingsFooterHeight   = 18.0;
 static const CGFloat kSettingsControlWidth   = 194.0; /* text fields and sliders */
 static const CGFloat kSettingsTextEdge       = 8.0;  /* text fields stop short of the edge */
 
+@interface SettingsTableViewController () <UIDocumentPickerDelegate>
+@end
+
 @implementation SettingsTableViewController {
+    NSArray<NSString *> *missingResources;
     NSArray *AudioSampleRates;
     NSArray *AudioBufferSizes;
     NSArray *OPLSampleRates;
@@ -60,6 +66,7 @@ static const CGFloat kSettingsTextEdge       = 8.0;  /* text fields stop short o
     UILabel *lblLanguageFile;
     UILabel *lblFontFile;
     
+    UISwitch *toggleModern;
     UISwitch *toggleTouchScreenOverlay;
     UISwitch *toggleKeepAspect;
     UISwitch *toggleSmoothScaling;
@@ -118,7 +125,7 @@ static const CGFloat kSettingsTextEdge       = 8.0;  /* text fields stop short o
  * reused by every cellForRow: pass. */
 - (void)setupControls {
     lblResourceStatus = [self newValueLabel];
-    lblResourceStatus.text = NSLocalizedString(@"iTunes File Sharing", nil);
+    lblResourceStatus.text = NSLocalizedString(@"Import files", nil);
     lblLanguageFile = [self newValueLabel];
     lblFontFile = [self newValueLabel];
     lblFilter = [self newValueLabel];
@@ -136,6 +143,7 @@ static const CGFloat kSettingsTextEdge       = 8.0;  /* text fields stop short o
     lblAudioBufferSize = [self newValueLabel];
     lblLogLevel = [self newValueLabel];
 
+    toggleModern = [self newSwitch];
     toggleTouchScreenOverlay = [self newSwitch];
     toggleKeepAspect = [self newSwitch];
     toggleSmoothScaling = [self newSwitch];
@@ -407,22 +415,20 @@ static const CGFloat kSettingsTextEdge       = 8.0;  /* text fields stop short o
             [availSoundFonts addObject:filename];
     }
     availEffects = [[availEffects sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)] mutableCopy];
-    checkAllGameFilesIncluded = YES;
-    for( NSString *checkFile in requiredGameFiles ) {
-        if( ![self includedInList:allFiles name:checkFile] ) {
-            checkAllGameFilesIncluded = NO;
-            NSLog(@"Required original game resource files are missing, please copy files under: %@\nRequired game files are: %@", basePath, requiredGameFiles);
-            break;
-        }
+    NSMutableArray *missing = [NSMutableArray array];
+    NSMutableSet *present = [NSMutableSet set];
+    for (NSString *name in allFiles) {
+        if (name.pathComponents.count != 1) continue;
+        NSDictionary *info = [[NSFileManager defaultManager] attributesOfItemAtPath:
+                              [basePath stringByAppendingPathComponent:name] error:nil];
+        if ([info.fileType isEqualToString:NSFileTypeRegular] && info.fileSize > 0)
+            [present addObject:name.lowercaseString];
     }
-    checkAllAudioFilesIncluded = YES;
-    for( NSString *checkFile in optionalAudioFiles) {
-        if( ![self includedInList:allFiles name:checkFile] ) {
-            checkAllAudioFilesIncluded = NO;
-            NSLog(@"Optional game audio files are missing, please copy files under: %@\nRequired audio files are: %@", basePath, optionalAudioFiles);
-            break;
-        }
-    }
+    for (NSString *name in requiredGameFiles)
+        if (![present containsObject:name]) [missing addObject:name];
+    missingResources = [missing copy];
+    checkAllGameFilesIncluded = missingResources.count == 0;
+    checkAllAudioFilesIncluded = [[NSSet setWithArray:optionalAudioFiles] isSubsetOfSet:present];
     if(!resourceStatus) resourceStatus = lblResourceStatus.text;
 #if TARGET_OS_SIMULATOR
     resourceStatus = @"Simulator's doc folder";
@@ -464,7 +470,7 @@ typedef void(^SelectedBlock)(NSString *selected);
     int rows = 1;
     switch(section) {
         case 0:
-            rows = 1;
+            rows = 2;
             break;
         case 1:
             rows = 2;
@@ -518,6 +524,8 @@ typedef void(^SelectedBlock)(NSString *selected);
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     switch(indexPath.section) {
         case 0: /* General */
+            if (indexPath.row == 1)
+                return [self rowWithTitle:NSLocalizedString(@"Modern touch", nil) toggle:toggleModern];
             return [self rowWithTitle:NSLocalizedString(@"Game Resource", nil) value:lblResourceStatus];
         case 1: /* Localization */
             if( indexPath.row == 0 )
@@ -576,8 +584,67 @@ typedef void(^SelectedBlock)(NSString *selected);
     [self.tableView reloadData];
 }
 
+- (void)pickGameResources {
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:@[UTTypeData] asCopy:YES];
+    picker.allowsMultipleSelection = YES;
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller
+ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *root = [NSURL fileURLWithPath:[NSString stringWithUTF8String:UTIL_BasePath()] isDirectory:YES];
+    self.navigationController.view.userInteractionEnabled = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSMutableArray *issues = [NSMutableArray array];
+        NSUInteger copied = 0;
+        NSArray *existing = [fm contentsOfDirectoryAtPath:root.path error:nil];
+        NSMutableSet *names = [NSMutableSet setWithArray:[existing valueForKey:@"lowercaseString"]];
+        for (NSURL *source in urls) {
+            NSString *name = source.lastPathComponent.lowercaseString;
+            if ([name hasPrefix:@"."] || !([name.pathExtension isEqualToString:@"mkf"] ||
+                [name isEqualToString:@"m.msg"] || [name isEqualToString:@"word.dat"])) continue;
+            if ([names containsObject:name]) continue;
+            NSError *error = nil;
+            NSDictionary *info = [fm attributesOfItemAtPath:source.path error:&error];
+            if (![info.fileType isEqualToString:NSFileTypeRegular] || !info.fileSize) {
+                [issues addObject:name];
+                continue;
+            }
+            NSURL *dest = [root URLByAppendingPathComponent:name isDirectory:NO];
+            if ([fm copyItemAtURL:source toURL:dest error:&error]) {
+                [names addObject:name];
+                copied++;
+            } else {
+                [issues addObject:[NSString stringWithFormat:@"%@ — %@", name, error.localizedDescription]];
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.navigationController.view.userInteractionEnabled = YES;
+            [self recheckSharingFolder];
+            [self.tableView reloadData];
+            NSMutableString *message = [NSMutableString stringWithFormat:
+                NSLocalizedString(@"Imported %lu files. Existing files kept.", nil), (unsigned long)copied];
+            if (issues.count) [message appendFormat:@"\n%@ %@", NSLocalizedString(@"Failed", nil), [issues componentsJoinedByString:@", "]];
+            if (missingResources.count) [message appendFormat:@"\n%@ %@", NSLocalizedString(@"Missing", nil), [missingResources componentsJoinedByString:@", "]];
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Game Resource", nil)
+                message:message preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:UIKitLocalizedString(@"OK") style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+        });
+    });
+}
+
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
+    if (indexPath.section == 0) {
+        [tableView deselectRowAtIndexPath:indexPath animated:YES];
+        if (indexPath.row == 1) toggleModern.on = !toggleModern.isOn;
+        else [self pickGameResources];
+        return;
+    }
     if( indexPath.section == 1 && indexPath.row == 0 ) { //language file
         [self showPickerWithTitle:nil toLabel:lblLanguageFile inArray:availLangPacks origin:cell allowEmpty:YES];
     }else if( indexPath.section == 1 && indexPath.row == 1 ) { //font file
@@ -638,9 +705,10 @@ typedef void(^SelectedBlock)(NSString *selected);
 }
 
 - (IBAction)btnConfirmClicked:(id)sender {
+    [self recheckSharingFolder];
     if(!checkAllGameFilesIncluded){
         
-        NSString *errorMsg = @"Cannot find data file in the iTunes File Sharing directory";
+        NSString *errorMsg = @"Select MKF files, M.MSG and WORD.DAT";
 #if TARGET_OS_SIMULATOR
         NSString *basePath = [NSString stringWithUTF8String:UTIL_BasePath()];
         errorMsg = [NSString stringWithFormat:@"Cannot find data file in the simulator's document folder: %@", basePath];
@@ -650,6 +718,8 @@ typedef void(^SelectedBlock)(NSString *selected);
                                                                  preferredStyle:UIAlertControllerStyleAlert];
         UIAlertAction *cacelAction = [UIAlertAction actionWithTitle:UIKitLocalizedString(@"OK") style:UIAlertActionStyleDefault handler:nil];
         [alert addAction:cacelAction];
+        [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Import files", nil)
+            style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self pickGameResources]; }]];
 #if TARGET_OS_SIMULATOR
         UIAlertAction *copyPathAction = [UIAlertAction actionWithTitle:UIKitLocalizedString(@"Copy Folder Path") style:UIAlertActionStyleDefault handler:^(UIAlertAction * action) {
             UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
@@ -700,6 +770,7 @@ typedef void(^SelectedBlock)(NSString *selected);
     toggleGLSL.on           = gConfig.fEnableGLSL;
     toggleHDR.on            = gConfig.fEnableHDR;
     
+    toggleModern.on = gModernTouch;
     toggleTouchScreenOverlay.on = gConfig.fUseTouchOverlay;
     toggleKeepAspect.on         = gConfig.fKeepAspectRatio;
     textTextureWidth.text       = [NSString stringWithFormat:@"%d",gConfig.dwTextureWidth];
@@ -735,6 +806,8 @@ typedef void(^SelectedBlock)(NSString *selected);
     gConfig.fKeepAspectRatio = toggleKeepAspect.isOn;
     gConfig.dwTextureWidth = [textTextureWidth.text intValue];
     gConfig.dwTextureHeight = [textTextureHeight.text intValue];
+    gModernTouch = toggleModern.isOn;
+    [NSUserDefaults.standardUserDefaults setBool:gModernTouch forKey:@"ModernTouch"];
     gConfig.fUseTouchOverlay = toggleTouchScreenOverlay.isOn;
 
     // The toggle only says whether to use bilinear scaling, so any other setting stays

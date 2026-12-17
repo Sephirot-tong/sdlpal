@@ -100,6 +100,20 @@ extern volatile PALINPUTSTATE g_InputState;
 
 extern BOOL g_fUseJoystick;
 
+#if PAL_MODERN_TOUCH
+extern BOOL gModernTouch;
+void PAL_TouchReset(void);
+void PAL_TouchField(BOOL field);
+void PAL_CancelWalk(void);
+void PAL_TouchDestination(int x, int y);
+PALDIRECTION PAL_TouchDirection(void);
+BOOL PAL_TouchHit(int x, int y, int w, int h);
+int PAL_TouchGrid(int current, int count, int columns, int rows, int offset, int x, int y, int width);
+#define PAL_SHOW_OVERLAY (gConfig.fUseTouchOverlay && !gModernTouch)
+#else
+#define PAL_SHOW_OVERLAY gConfig.fUseTouchOverlay
+#endif
+
 PAL_C_LINKAGE_END
 
 #endif

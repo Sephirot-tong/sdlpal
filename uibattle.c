@@ -435,6 +435,9 @@ PAL_BattleUIMiscMenuUpdate(
    //
    // Draw the menu
    //
+#if PAL_MODERN_TOUCH
+   g_iCurMiscMenuItem = PAL_TouchGrid(g_iCurMiscMenuItem, 5, 1, 5, 4, 8, 31, 78);
+#endif
    PAL_BattleUIDrawMiscMenu(g_iCurMiscMenuItem, FALSE);
 
    //
@@ -503,6 +506,9 @@ PAL_BattleUIMiscItemSubMenuUpdate(
    PAL_BattleUIDrawMiscMenu(1, TRUE);
 #else
    PAL_BattleUIDrawMiscMenu(0, TRUE);
+#endif
+#if PAL_MODERN_TOUCH
+   g_iCurSubMenuItem = PAL_TouchGrid(g_iCurSubMenuItem, 2, 1, 2, 1, 38, 61, 80);
 #endif
    PAL_CreateBox(PAL_XY(30, 50), 1, PAL_MenuTextMaxWidth(rgMenuItem, 2) - 1, 0, FALSE);
 
@@ -781,6 +787,23 @@ PAL_BattleUIPickAutoMagic(
    return wMagic;
 }
 
+#if PAL_MODERN_TOUCH
+static int PAL_TappedEnemy(void)
+{
+   for (int i = 0; i <= g_Battle.wMaxEnemyIndex; i++)
+   {
+      if (!g_Battle.rgEnemy[i].wObjectID || !g_Battle.rgEnemy[i].lpSprite) continue;
+      LPCBITMAPRLE frame = PAL_SpriteGetFrame(g_Battle.rgEnemy[i].lpSprite, g_Battle.rgEnemy[i].wCurrentFrame);
+      if (!frame) continue;
+      int width = SDL_max(22, PAL_RLEGetWidth(frame));
+      int height = SDL_max(24, PAL_RLEGetHeight(frame));
+      PAL_POS pos = g_Battle.rgEnemy[i].pos;
+      if (PAL_TouchHit(PAL_X(pos)-width/2, PAL_Y(pos)-height, width, height+4)) return i;
+   }
+   return -1;
+}
+#endif
+
 VOID
 PAL_BattleUIUpdate(
    VOID
@@ -1025,6 +1048,32 @@ PAL_BattleUIUpdate(
       break;
 
    case kBattleUISelectMove:
+#if PAL_MODERN_TOUCH
+      if (g_Battle.UI.MenuState == kBattleMenuMain && PAL_TouchHit(0, 0, 320, 200))
+      {
+         for (i = 0; i < 4; i++)
+         {
+            if (PAL_TouchHit(PAL_X(rgItems[i].pos), PAL_Y(rgItems[i].pos), 27, 28))
+            {
+               if (PAL_BattleUIIsActionValid(rgItems[i].action)) g_Battle.UI.wSelectedAction = i;
+               else g_InputState.dwKeyPress &= ~kKeySearch;
+               break;
+            }
+         }
+         if (i == 4)
+         {
+            int enemy = PAL_TappedEnemy();
+            g_InputState.dwKeyPress &= ~kKeySearch;
+            if (enemy >= 0)
+            {
+               g_Battle.UI.wActionType = kBattleActionAttack;
+               g_Battle.UI.iSelectedIndex = PAL_PlayerCanAttackAll(gpGlobals->rgParty[g_Battle.UI.wCurPlayerIndex].wPlayerRole) ? -1 : enemy;
+               PAL_BattleCommitAction(FALSE);
+               break;
+            }
+         }
+      }
+#endif
       //
       // Draw the icons
       //
@@ -1429,6 +1478,14 @@ PAL_BattleUIUpdate(
       break;
 
    case kBattleUISelectTargetEnemy:
+#if PAL_MODERN_TOUCH
+      if (PAL_TouchHit(0, 0, 320, 200))
+      {
+         int enemy = PAL_TappedEnemy();
+         if (enemy >= 0) g_Battle.UI.iSelectedIndex = enemy;
+         else g_InputState.dwKeyPress &= ~kKeySearch;
+      }
+#endif
       x = -1;
       y = 0;
 
@@ -1543,6 +1600,19 @@ PAL_BattleUIUpdate(
       break;
 
    case kBattleUISelectTargetPlayer:
+#if PAL_MODERN_TOUCH
+      if (PAL_TouchHit(0, 0, 320, 200))
+      {
+         for (i = 0; i <= gpGlobals->wMaxPartyMemberIndex; i++)
+         {
+            x = g_rgPlayerPos[gpGlobals->wMaxPartyMemberIndex][i][0];
+            y = g_rgPlayerPos[gpGlobals->wMaxPartyMemberIndex][i][1];
+            if (PAL_TouchHit(x-16, y-55, 32, 60)) break;
+         }
+         if (i <= gpGlobals->wMaxPartyMemberIndex) g_Battle.UI.iSelectedIndex = i;
+         else g_InputState.dwKeyPress &= ~kKeySearch;
+      }
+#endif
 #ifdef PAL_CLASSIC
       //
       // Don't bother selecting when only 1 player is in the party

@@ -156,6 +156,7 @@ static struct
    SDL_GPUTexture          *pRGBTexture;     // a direct-color frame (AVI playback)
    SDL_GPUTexture          *pFilterTexture;  // output of a filter's first pass
    SDL_GPUTexture          *pOverlayTexture;
+   SDL_GPUTexture          *pAutomapTexture;
    Uint32                   uiRGBWidth, uiRGBHeight;
    Uint32                   uiFilterWidth, uiFilterHeight;
 
@@ -2478,6 +2479,8 @@ VIDEO_GPU_DrawFullscreen(
    SDL_EndGPURenderPass(pPass);
 }
 
+static void VIDEO_GPU_DrawAutomap(SDL_GPUCommandBuffer *, SDL_GPUTexture *, SDL_Rect *);
+
 static VOID
 VIDEO_GPU_Display(
    SDL_GPUCommandBuffer *pCommands,
@@ -2597,6 +2600,7 @@ VIDEO_GPU_Display(
       SDL_BlitGPUTexture(pCommands, &blit);
    }
 
+   VIDEO_GPU_DrawAutomap(pCommands, pSwapchain, &viewport);
    if (gGPU.pOverlayTexture != NULL)
    {
       SDL_PushGPUFragmentUniformData(pCommands, 0, &gGPU.flOverlayAlpha, sizeof(gGPU.flOverlayAlpha));
@@ -3470,6 +3474,7 @@ VIDEO_GPU_Shutdown(
    SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pScreenTexture);
    SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pRGBTexture);
    SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pFilterTexture);
+   SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pAutomapTexture);
    SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pOverlayTexture);
    SDL_ReleaseGPUBuffer(gGPU.pDevice, gGPU.pVertexBuffer);
    SDL_ReleaseGPUTransferBuffer(gGPU.pDevice, gGPU.pRing);
@@ -3489,6 +3494,35 @@ VIDEO_GPU_Shutdown(
    SDL_free(gGPU.pExpectedBlack);
 
    SDL_zero(gGPU);
+}
+
+static void
+VIDEO_GPU_DrawAutomap(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *swapchain, SDL_Rect *viewport)
+{
+   SDL_Surface *map = PAL_AutomapFrame();
+   if (!map || map->w * map->h * 4 > RING_BYTES) return;
+
+   // Reuse the touch overlay shader but keep both textures independent.
+   if (!gGPU.pOverlayPipeline)
+      gGPU.pOverlayPipeline = VIDEO_GPU_CreatePipeline(VIDEO_GPU_FRAGMENT(overlay_frag, 1, 1),
+         SDL_GetGPUSwapchainTextureFormat(gGPU.pDevice, gGPU.pWindow), TRUE);
+   if (!gGPU.pAutomapTexture)
+      gGPU.pAutomapTexture = VIDEO_GPU_CreateTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+         SDL_GPU_TEXTUREUSAGE_SAMPLER, map->w, map->h);
+   if (!gGPU.pOverlayPipeline || !gGPU.pAutomapTexture) return;
+
+   Uint32 offset;
+   BYTE *dst = VIDEO_GPU_RingMap(map->w * map->h * 4, &offset);
+   for (int y = 0; y < map->h; y++)
+      memcpy(dst + y * map->w * 4, (BYTE *)map->pixels + y * map->pitch, map->w * 4);
+   SDL_UnmapGPUTransferBuffer(gGPU.pDevice, gGPU.pRing);
+   SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
+   VIDEO_GPU_UploadRegion(copy, gGPU.pRing, offset, gGPU.pAutomapTexture, 0, 0, map->w, map->h);
+   SDL_EndGPUCopyPass(copy);
+   float alpha = 1.0f;
+   SDL_PushGPUFragmentUniformData(commands, 0, &alpha, sizeof(alpha));
+   VIDEO_GPU_DrawFullscreen(commands, swapchain, viewport, FALSE, gGPU.pOverlayPipeline,
+      gGPU.pAutomapTexture, gGPU.pLinearSampler);
 }
 
 VOID

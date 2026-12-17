@@ -72,7 +72,13 @@ PAL_GameMain(
       //
       // Wait for the time of one frame. Accept input here.
       //
+#if PAL_MODERN_TOUCH
+      PAL_TouchField(TRUE);
+#endif
       PAL_DelayUntil(dwTime);
+#if PAL_MODERN_TOUCH
+      PAL_TouchField(FALSE);
+#endif
 
       //
       // Set the time of the next frame.

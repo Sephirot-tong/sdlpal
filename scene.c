@@ -455,6 +455,10 @@ PAL_ApplyWave(
    index = (index + 1) % 32;
 }
 
+#if SDL_VERSION_ATLEAST(3,0,0)
+#include "extensions/automap.inc"
+#endif
+
 VOID
 PAL_MakeScene(
    VOID
@@ -494,7 +498,13 @@ PAL_MakeScene(
    //
    // Step 3: Draw all the sprites.
    //
+#if SDL_VERSION_ATLEAST(3,0,0)
+   PAL_DrawPickupFrames();
+#endif
    PAL_SceneDrawSprites();
+#if SDL_VERSION_ATLEAST(3,0,0)
+   PAL_DrawSceneAssist();
+#endif
 
 #if PAL_DEBUG_SHOW_SEARCH_TRIGGER_RANGE
    //
@@ -821,7 +831,11 @@ PAL_UpdateParty(
       //
       // Check for obstacles on the destination location
       //
+#if SDL_VERSION_ATLEAST(3,0,0)
+      if (!PAL_PartyBlocked(xTarget, yTarget))
+#else
       if (!PAL_CheckObstacleWithRange(PAL_XY(xTarget, yTarget), TRUE, 0, TRUE))
+#endif
       {
          //
          // Player will actually be moved. Store trail.

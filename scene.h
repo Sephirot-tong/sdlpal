@@ -26,6 +26,20 @@
 
 PAL_C_LINKAGE_BEGIN
 
+#if SDL_VERSION_ATLEAST(3,0,0)
+typedef struct
+{
+   BOOL visible;
+   int zoom, opacity;
+   BOOL loot, player, noclip;
+} PALMAPASSIST;
+extern PALMAPASSIST gMapAssist;
+void PAL_CommitAutomap(void);
+SDL_Surface *PAL_AutomapFrame(void);
+void PAL_FreeAutomap(void);
+BOOL PAL_PartyBlocked(int x, int y);
+#endif
+
 VOID
 PAL_ApplyWave(
    SDL_Surface    *lpSurface

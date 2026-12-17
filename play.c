@@ -358,36 +358,13 @@ PAL_GameEquipItem(
    }
 }
 
-TRIGGERRANGE
-PAL_GetSearchTriggerRange(
-   VOID
-)
-/*++
-  Purpose:
-
-    Calculate 13 checkpoint coordinates for manual event search.
-
-  Parameters:
-
-    None.
-
-  Return value:
-
-    None.
-
---*/
+static TRIGGERRANGE
+PAL_SearchRangeAt(int x, int y, int direction)
 {
-   int                x, y, xOffset, yOffset, i;
-   LPEVENTOBJECT      p;
-   TRIGGERRANGE       rgRange;
+   int xOffset, yOffset, i;
+   TRIGGERRANGE rgRange;
 
-   //
-   // Get the party location
-   //
-   x = PAL_X(gpGlobals->viewport) + PAL_X(gpGlobals->partyoffset);
-   y = PAL_Y(gpGlobals->viewport) + PAL_Y(gpGlobals->partyoffset);
-
-   if (gpGlobals->wPartyDirection == kDirNorth || gpGlobals->wPartyDirection == kDirEast)
+   if (direction == kDirNorth || direction == kDirEast)
    {
       xOffset = 16;
    }
@@ -396,7 +373,7 @@ PAL_GetSearchTriggerRange(
       xOffset = -16;
    }
 
-   if (gpGlobals->wPartyDirection == kDirEast || gpGlobals->wPartyDirection == kDirSouth)
+   if (direction == kDirEast || direction == kDirSouth)
    {
       yOffset = 8;
    }
@@ -419,6 +396,25 @@ PAL_GetSearchTriggerRange(
    return rgRange;
 }
 
+TRIGGERRANGE
+PAL_GetSearchTriggerRange(VOID)
+{
+   return PAL_SearchRangeAt(PAL_X(gpGlobals->viewport) + PAL_X(gpGlobals->partyoffset),
+                            PAL_Y(gpGlobals->viewport) + PAL_Y(gpGlobals->partyoffset),
+                            gpGlobals->wPartyDirection);
+}
+
+static BOOL PAL_MatchesSearch(const EVENTOBJECT *p, PAL_POS pos, int index)
+{
+   return p->sState > 0 && p->wTriggerMode < kTriggerTouchNear &&
+      p->wTriggerMode * 6 - 4 > index && PAL_X(pos)/32 == p->x/32 &&
+      PAL_Y(pos)/16 == p->y/16 && !!(PAL_X(pos)%32) == !!(p->x%32);
+}
+
+#if PAL_MODERN_TOUCH
+#include "extensions/walk.inc"
+#endif
+
 VOID
 PAL_Search(
    VOID
@@ -438,7 +434,7 @@ PAL_Search(
 
 --*/
 {
-   int                x, y, xOffset, yOffset, dx, dy, dh, ex, ey, eh, i, k, l;
+   int                i, k, l;
    LPEVENTOBJECT      p;
    TRIGGERRANGE       rgRange;
 
@@ -447,25 +443,16 @@ PAL_Search(
    for (i = 0; i < 13; i++)
    {
       //
-      // Convert to map location
-      //
-      dh = ((PAL_X(rgRange.rgPos[i]) % 32) ? 1 : 0);
-      dx = PAL_X(rgRange.rgPos[i]) / 32;
-      dy = PAL_Y(rgRange.rgPos[i]) / 16;
-
-      //
       // Loop through all event objects
       //
       for (k = gpGlobals->g.rgScene[gpGlobals->wNumScene - 1].wEventObjectIndex;
          k < gpGlobals->g.rgScene[gpGlobals->wNumScene].wEventObjectIndex; k++)
       {
          p = &(gpGlobals->g.lprgEventObject[k]);
-         ex = p->x / 32;
-         ey = p->y / 16;
-         eh = ((p->x % 32) ? 1 : 0);
-
-         if (p->sState <= 0 || p->wTriggerMode >= kTriggerTouchNear ||
-            p->wTriggerMode * 6 - 4 <= i || dx != ex || dy != ey || dh != eh)
+#if PAL_MODERN_TOUCH
+         if (touchedObject >= 0 && k != touchedObject) continue;
+#endif
+         if (!PAL_MatchesSearch(p, rgRange.rgPos[i], i))
          {
             continue;
          }
@@ -540,7 +527,18 @@ PAL_StartFrame(
    //
    // Update the positions and gestures of party members
    //
-   PAL_UpdateParty();
+#if PAL_MODERN_TOUCH
+   touchedObject = -1;
+   if (gModernTouch)
+   {
+      PALDIRECTION original = g_InputState.dir;
+      g_InputState.dir = PAL_WalkStep();
+      PAL_UpdateParty();
+      g_InputState.dir = original;
+   }
+   else
+#endif
+      PAL_UpdateParty();
 
    //
    // Update the scene
@@ -589,6 +587,9 @@ PAL_StartFrame(
       // Process search events
       //
       PAL_Search();
+#if PAL_MODERN_TOUCH
+      touchedObject = -1;
+#endif
    }
    else if (g_InputState.dwKeyPress & kKeyFlee)
    {

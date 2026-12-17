@@ -33,6 +33,7 @@
 #endif
 
 #include "palcfg.h"
+#include "input.h"
 
 static int forward_argc;
 static char **forward_argv;
@@ -68,8 +69,47 @@ int sdlpal_main(int argc, char **argv)
 @interface SDLPalAppDelegate ()
 /** in settings or in game? */
 @property (nonatomic) BOOL isInGame;
+- (void)restart;
 
 @end
+
+// SDLPal owns one scene, shared by settings and the SDL game window.
+@interface SDLPalSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@end
+
+@implementation SDLPalSceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
+      options:(UISceneConnectionOptions *)connectionOptions
+{
+    if (![scene isKindOfClass:UIWindowScene.class]) return;
+    SDLPalAppDelegate *app = [SDLPalAppDelegate sharedAppDelegate];
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.rootViewController = [UIViewController new];
+    app.window = self.window;
+    [self.window makeKeyAndVisible];
+    [app restart];
+}
+@end
+
+// This SDL revision creates its UIKit window without a scene. Attach it before presentation.
+SDL_Window *PAL_CreateIOSWindow(const char *title, int w, int h, SDL_WindowFlags flags)
+{
+    SDLPalAppDelegate *app = [SDLPalAppDelegate sharedAppDelegate];
+    SDL_Window *window = SDL_CreateWindow(title, w, h, flags | SDL_WINDOW_HIDDEN);
+    if (!window) return NULL;
+    UIWindow *game = (__bridge UIWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
+    if (!game || !app.window.windowScene) {
+        SDL_DestroyWindow(window);
+        SDL_SetError("SDLPal requires a connected window scene");
+        return NULL;
+    }
+    game.windowScene = app.window.windowScene;
+    game.frame = game.windowScene.coordinateSpace.bounds;
+    if (!(flags & SDL_WINDOW_HIDDEN)) SDL_ShowWindow(window);
+    return window;
+}
 
 @implementation SDLPalAppDelegate
 
@@ -115,6 +155,11 @@ int sdlpal_main(int argc, char **argv)
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions
 {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"-EnableModernTouch"])
+        [defaults setBool:YES forKey:@"ModernTouch"];
+    gModernTouch = [defaults boolForKey:@"ModernTouch"];
+
     // iOS Files app will not show other app with no file inside documents. Create placeholder if needed.
     NSFileManager *fileMgr = [NSFileManager defaultManager];
     NSString *docPath = [NSString stringWithUTF8String:UTIL_BasePath()];
@@ -127,7 +172,6 @@ int sdlpal_main(int argc, char **argv)
         if( [fileMgr fileExistsAtPath:placeholderPath] )
             [fileMgr removeItemAtPath:placeholderPath error:&err];
 
-    [self restart];
     return YES;
 }
 - (void)restart {
@@ -139,7 +183,7 @@ int sdlpal_main(int argc, char **argv)
     if( gConfig.fLaunchSetting || crashed ) {
         self.isInGame = NO;
         
-        self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+
         SettingsTableViewController *vc = [[SettingsTableViewController alloc] initWithStyle:UITableViewStyleGrouped];
         self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:vc];
         [self.window makeKeyAndVisible];

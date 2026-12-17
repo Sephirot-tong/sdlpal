@@ -652,7 +652,7 @@ int VIDEO_RenderTexture(SDL_Renderer * renderer, SDL_Texture * texture, const SD
     
     if( pass == 0 ) {
         GLint HDR = gConfig.fEnableHDR;
-        GLint useTouchOverlay = gConfig.fUseTouchOverlay;
+        GLint useTouchOverlay = PAL_SHOW_OVERLAY;
         glUniform1i(gHDRSlot, HDR);
         glUniform1i(gUseTouchOverlaySlot, useTouchOverlay);
         glUniform1i(gTouchOverlaySlot, touchoverlay_texture_slot);
@@ -912,7 +912,18 @@ void VIDEO_GLSL_RenderCopy()
     if( gGLSLP.shader_params[0].filter_linear)
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
 #endif
-    origTexture = SDL_CreateTextureFromSurface(gpRenderer, gpScreenReal);
+#if SDL_VERSION_ATLEAST(3,0,0)
+    SDL_Surface *map = PAL_AutomapFrame();
+    SDL_Surface *composite = map ? SDL_DuplicateSurface(gpScreenReal) : NULL;
+    if (composite)
+    {
+        SDL_BlitSurfaceScaled(map, NULL, composite, NULL, SDL_SCALEMODE_LINEAR);
+        origTexture = SDL_CreateTextureFromSurface(gpRenderer, composite);
+        SDL_DestroySurface(composite);
+    }
+    else
+#endif
+        origTexture = SDL_CreateTextureFromSurface(gpRenderer, gpScreenReal);
 #if SDL_VERSION_ATLEAST(3,0,0) && SDL_MINOR_VERSION < 3
     SDL_SetTextureScaleMode(origTexture, VIDEO_GetScaleMode());
 #endif
@@ -995,7 +1006,7 @@ void VIDEO_GLSL_Init() {
     
     UTIL_LogOutput(LOGLEVEL_DEBUG, "requesting to create window with flags: %s %s profile latest available\n", SDL_GetHint( SDL_HINT_RENDER_DRIVER ),  get_gl_profile(get_SDL_GLAttribute(SDL_GL_CONTEXT_PROFILE_MASK)));
 #if SDL_VERSION_ATLEAST(3,0,0)
-    gpWindow = SDL_CreateWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight, flags);
+    gpWindow = PAL_CreateGameWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight, flags);
 #else
     gpWindow = SDL_CreateWindow("Pal", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, gConfig.dwScreenWidth, gConfig.dwScreenHeight, flags);
 #endif
@@ -1007,7 +1018,7 @@ void VIDEO_GLSL_Init() {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, orig_minor);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,  orig_profile);
 #if SDL_VERSION_ATLEAST(3,0,0)
-        gpWindow = SDL_CreateWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight, flags);
+        gpWindow = PAL_CreateGameWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight, flags);
 #else
         gpWindow = SDL_CreateWindow("Pal", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, gConfig.dwScreenWidth, gConfig.dwScreenHeight, flags);
 #endif

@@ -482,6 +482,30 @@ PAL_ReadMenu(
       }
 
       PAL_ProcessEvent();
+#if PAL_MODERN_TOUCH
+      if (PAL_TouchHit(0, 0, 320, 200))
+      {
+         int picked = -1;
+         for (i = 0; i < nMenuItem; i++)
+         {
+            PAL_POS pos = rgMenuItem[i].pos;
+            if (PAL_TouchHit(PAL_X(pos)-5, PAL_Y(pos)-1, 16*PAL_WordWidth(rgMenuItem[i].wNumWord)+10, 18))
+            {
+               picked = i;
+               break;
+            }
+         }
+         if (picked < 0 || !rgMenuItem[picked].fEnabled)
+            g_InputState.dwKeyPress &= ~kKeySearch;
+         else if (picked != wCurrentItem)
+         {
+            PAL_DrawText(PAL_GetWord(rgMenuItem[wCurrentItem].wNumWord), rgMenuItem[wCurrentItem].pos,
+               rgMenuItem[wCurrentItem].fEnabled ? bLabelColor : MENUITEM_COLOR_INACTIVE, FALSE, TRUE, FALSE);
+            wCurrentItem = picked;
+            if (lpfnMenuItemChanged) lpfnMenuItemChanged(rgMenuItem[picked].wValue);
+         }
+      }
+#endif
 
       if (g_InputState.dwKeyPress & (kKeyDown | kKeyRight))
       {

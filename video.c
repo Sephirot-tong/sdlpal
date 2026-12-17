@@ -37,6 +37,9 @@ SDL_Texture       *gpTexture          = NULL;
 SDL_Texture       *gpTouchOverlay     = NULL;
 SDL_Rect           gOverlayRect;
 SDL_Rect           gTextureRect;
+#if SDL_VERSION_ATLEAST(3,0,0)
+static SDL_Texture *s_mapTexture;
+#endif
 
 static struct RenderBackend {
     void (*Init)();
@@ -261,7 +264,7 @@ VIDEO_Startup(
    //
    if (gpWindow == NULL)
 #if SDL_VERSION_ATLEAST(3,0,0)
-       gpWindow = SDL_CreateWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight, PAL_VIDEO_INIT_FLAGS);
+       gpWindow = PAL_CreateGameWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight, PAL_VIDEO_INIT_FLAGS);
    //TODO: Figure Whether Borderless Support Needed?
 #else
        gpWindow = SDL_CreateWindow("Pal", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
@@ -402,7 +405,7 @@ VIDEO_Startup(
    //
    // Create texture for overlay.
    //
-   if (gConfig.fUseTouchOverlay)
+   if (PAL_SHOW_OVERLAY)
    {
       extern const unsigned char bmpData[];
       extern unsigned int bmpLen;
@@ -543,6 +546,11 @@ VIDEO_Shutdown(
 
 --*/
 {
+#if SDL_VERSION_ATLEAST(3,0,0)
+   if (s_mapTexture) SDL_DestroyTexture(s_mapTexture);
+   s_mapTexture = NULL;
+   PAL_FreeAutomap();
+#endif
 #if PAL_HAS_GLSL
     // since gConfig is cleared already we'd to detect on side effects
 	if( gRenderBackend.Init == VIDEO_GLSL_Init ) {
@@ -639,7 +647,28 @@ VIDEO_RenderCopy(
 
 	SDL_RenderClear(gpRenderer);
 	SDL_RenderCopy(gpRenderer, gpTexture, NULL, NULL);
-	if (gConfig.fUseTouchOverlay)
+#if SDL_VERSION_ATLEAST(3,0,0)
+   SDL_Surface *map = PAL_AutomapFrame();
+   if (map)
+   {
+      if (!s_mapTexture)
+      {
+         s_mapTexture = SDL_CreateTexture(gpRenderer, SDL_PIXELFORMAT_RGBA32,
+            SDL_TEXTUREACCESS_STREAMING, map->w, map->h);
+         if (s_mapTexture) SDL_SetTextureBlendMode(s_mapTexture, SDL_BLENDMODE_BLEND);
+      }
+      int rw, rh;
+      float tw, th;
+      if (s_mapTexture && SDL_UpdateTexture(s_mapTexture, NULL, map->pixels, map->pitch) &&
+          SDL_GetTextureSize(gpTexture, &tw, &th) && SDL_GetCurrentRenderOutputSize(gpRenderer, &rw, &rh))
+      {
+         SDL_FRect dst = {rw * gTextureRect.x / tw, rh * gTextureRect.y / th,
+                          rw * gTextureRect.w / tw, rh * gTextureRect.h / th};
+         SDL_RenderTexture(gpRenderer, s_mapTexture, NULL, &dst);
+      }
+   }
+#endif
+	if (PAL_SHOW_OVERLAY)
 	{
 #if SDL_VERSION_ATLEAST(3,0,0)
         SDL_FRect fOverlayRect = { gOverlayRect.x, gOverlayRect.y, gOverlayRect.w, gOverlayRect.h };
@@ -692,6 +721,10 @@ VIDEO_UpdateScreen(
    short           offset = 240 - 200;
    short           screenRealHeight = gpScreenReal->h;
    short           screenRealY = 0;
+
+#if SDL_VERSION_ATLEAST(3,0,0)
+   PAL_CommitAutomap();
+#endif
 
 #if SDL_VERSION_ATLEAST(2,0,0)
    if (g_bRenderPaused)
