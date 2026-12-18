@@ -95,7 +95,7 @@ void VIDEO_SetupTouchArea(int window_w, int window_h, int draw_w, int draw_h)
 	gOverlayRect.y = (window_h - draw_h) / 2;
 	gOverlayRect.w = draw_w;
 	gOverlayRect.h = draw_h;
-#if PAL_HAS_TOUCH
+#if PAL_HAS_TOUCH || PAL_MODERN_MOUSE
 	PAL_SetTouchBounds(window_w, window_h, gOverlayRect);
 #endif
 }

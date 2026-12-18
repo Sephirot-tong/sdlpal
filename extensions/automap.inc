@@ -276,7 +276,7 @@ PAL_DrawSceneAssist(void)
    if (gpGlobals->fInBattle || !scene || scene >= MAX_SCENES || !PAL_GetCurrentMap())
       return;
    int px = gpGlobals->rgParty[0].x, py = gpGlobals->rgParty[0].y;
-#if PAL_MODERN_TOUCH
+#if PAL_MODERN_TOUCH && !PAL_MODERN_MOUSE
    if (gModernTouch && gMapAssist.visible)
    {
       PAL_DrawText(L"MAP", PAL_XY(4, 4), 0x1c, TRUE, FALSE, FALSE);

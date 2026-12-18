@@ -56,6 +56,11 @@
 #endif
 
 #define PAL_HAS_MOUSE 0
+#if SDL_VERSION_ATLEAST(3,0,0)
+// Share the modern touch hit tests and pathfinding, without the touch overlay.
+# define PAL_MODERN_TOUCH 1
+# define PAL_MODERN_MOUSE 1
+#endif
 
 #define PAL_HAS_CONFIG_PAGE 0
 

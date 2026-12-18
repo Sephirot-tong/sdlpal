@@ -1,5 +1,9 @@
-// iOS gesture input, included from input.c after the viewport bounds.
+// Shared pointer input, included from input.c after the viewport bounds.
+#if PAL_MODERN_MOUSE
+BOOL gModernTouch = TRUE;
+#else
 BOOL gModernTouch;
+#endif
 static struct {
    SDL_FingerID first, second;
    BOOL active, pair, dragging, field, beganInField, tap;
@@ -25,6 +29,14 @@ void PAL_TouchField(BOOL field)
 
 PALDIRECTION PAL_TouchDirection(void)
 {
+#if PAL_MODERN_MOUSE
+   // Re-evaluate the screen target as the viewport follows the party.
+   if (gesture.active && SDL_GetTicks() - gesture.started >= 240)
+   {
+      gesture.dragging = TRUE;
+      PAL_TouchDestination(gesture.tx, gesture.ty);
+   }
+#endif
    return gesture.dragging && gesture.beganInField ? gesture.direction : kDirUnknown;
 }
 
@@ -47,6 +59,9 @@ int PAL_TouchGrid(int current, int count, int columns, int rows, int offset, int
    return current;
 }
 
+#if PAL_MODERN_MOUSE
+#include "mouse.inc"
+#else
 static void PAL_ModernTouch(const SDL_Event *e)
 {
    const SDL_TouchFingerEvent *f = &e->tfinger;
@@ -165,3 +180,4 @@ static void PAL_ModernTouch(const SDL_Event *e)
       g_InputState.dwKeyPress |= kKeySearch;
    }
 }
+#endif

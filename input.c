@@ -863,15 +863,20 @@ VOID
 #define  TOUCH_BUTTON3 7
 #define  TOUCH_BUTTON4 8
 
+#endif
+
+#if PAL_HAS_TOUCH || PAL_MODERN_MOUSE
 static float gfTouchXMin = 0.0f;
 static float gfTouchXMax = 1.0f;
 static float gfTouchYMin = 0.0f;
 static float gfTouchYMax = 1.0f;
 
+#if PAL_HAS_TOUCH
 static SDL_TouchID gFinger1 = -1, gFinger2 = -1;
 static DWORD g_dwFinger1Time = 0, g_dwFinger2Time = 0;
 static int g_iPrevTouch1 = TOUCH_NONE;
 static int g_iPrevTouch2 = TOUCH_NONE;
+#endif
 
 #if PAL_MODERN_TOUCH
 #include "extensions/touch.inc"
@@ -890,6 +895,9 @@ PAL_SetTouchBounds(
    gfTouchYMax = (float)(renderRect.y + renderRect.h) / dwScreenHeight;
 }
 
+#endif
+
+#if PAL_HAS_TOUCH
 static int
 PAL_GetTouchArea(
    float X,
@@ -1278,6 +1286,9 @@ PAL_EventFilter(
 
    PAL_KeyboardEventFilter(lpEvent);
    PAL_MouseEventFilter(lpEvent);
+#if PAL_MODERN_MOUSE
+   PAL_ModernMouse(lpEvent);
+#endif
    PAL_JoystickEventFilter(lpEvent);
    PAL_TouchEventFilter(lpEvent);
 
